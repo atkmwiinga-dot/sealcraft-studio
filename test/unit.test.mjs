@@ -319,6 +319,48 @@ test('builtin AI design responds to a festive flip-coin prompt', async () => {
   assert.deepEqual(normalizeConfig(out.config), out.config, 'result is a normalised config');
 });
 
+test('remote AI patch merges over the built-in floor and cannot drop clear prompt details', () => {
+  const cfg = normalizeConfig({
+    template: 'aurora-crimson',
+    message: 'tagline',
+    text: { name: 'Chanda Mwale', role: 'Head of Digital Services' },
+    animation: { type: 'flip-coin', duration: 13 }
+  });
+  const prompt = 'Festive crimson and gold signature for a bank manager with a flip-coin seal, snow and a warm Christmas greeting';
+  const floor = ai.builtinDesign(cfg, prompt);
+  // Shape of the weak patch the free gateway returned live: echoes role/mode/duration
+  // back unchanged, adds a gold accent and a tagline the prompt never asked for.
+  const echoed = {
+    template: 'aurora-crimson',
+    message: 'tagline',
+    text: { name: 'Chanda Mwale', role: 'Head of Digital Services', tagline1: 'Banking on Trust', tagline2: 'Growing Your Future' },
+    animation: { type: 'flip-coin', duration: 13, accent: '#e3b555', features: { ...baseFeatures('flip-coin'), snow: true, starFlakes: true } }
+  };
+  const merged = normalizeConfig(mergeConfig(cfg, ai.mergeRemoteOverFloor(cfg, floor.patch, echoed)));
+  assert.equal(merged.message, 'greeting', 'floor keeps greeting mode when remote echoed tagline');
+  assert.equal(merged.text.role, 'BANK MANAGER', 'floor keeps role extracted from the prompt');
+  assert.equal(merged.text.greeting1, 'Warm Wishes for a Joyful Christmas');
+  assert.equal(merged.text.greeting2, '& a Prosperous New Year');
+  assert.equal(merged.animation.duration, 13);
+  assert.equal(merged.animation.type, 'flip-coin');
+  assert.equal(merged.animation.accent, '#e3b555', 'remote accent that differs from current is kept');
+  assert.equal(merged.animation.features.snow, true);
+  assert.equal(merged.animation.features.starFlakes, true);
+  assert.equal(merged.text.tagline1, 'Banking on Trust', 'remote copy that differs from current is kept');
+
+  // When the remote genuinely changes a field, remote wins — except the snow wish.
+  const better = {
+    message: 'greeting',
+    text: { role: 'Senior Bank Manager', greeting1: 'Merry Christmas', greeting2: '& a Bright New Year' },
+    animation: { features: { ...baseFeatures('flip-coin'), snow: false, starFlakes: false, ribbons: false } }
+  };
+  const merged2 = normalizeConfig(mergeConfig(cfg, ai.mergeRemoteOverFloor(cfg, floor.patch, better)));
+  assert.equal(merged2.text.role, 'Senior Bank Manager');
+  assert.equal(merged2.text.greeting1, 'Merry Christmas');
+  assert.equal(merged2.animation.features.ribbons, false, 'remote can switch a feature off');
+  assert.equal(merged2.animation.features.snow, true, 'snow explicitly asked for in the prompt survives');
+});
+
 test('builtin AI design keeps text when only style is requested, and handles empty prompts', async () => {
   const cfg = normalizeConfig({ text: { name: 'KEEP ME', role: 'KEEP ROLE' } });
   const out = await ai.design(cfg, 'make it emerald and minimal with orbit pulse');

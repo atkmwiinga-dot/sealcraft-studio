@@ -227,25 +227,35 @@ try {
   await waitIconsLoaded();
   pass('uploads: portrait cleared + re-uploaded (JPEG data URL), crest uploaded + removed');
 
-  // 8 ── AI design (built-in engine)
+  // 8 ── AI design (built-in engine, or remote gateway over the built-in floor)
   await page.fill('#ai-prompt', 'Festive crimson and gold signature for a bank manager with a flip-coin seal, snow and a warm Christmas greeting');
   await page.click('#btn-ai-design');
   await page.locator('#ai-design-out').waitFor({ state: 'visible', timeout: 30000 });
   const aiText = await page.textContent('#ai-design-out');
-  assert.ok(/SealCraft built-in/i.test(aiText), 'built-in provider labelled');
-  await page.waitForFunction(() => document.getElementById('t-role')?.value === 'BANK MANAGER', null, { timeout: 8000 });
+  assert.ok(/SealCraft built-in|Free AI gateway|Anthropic Claude|Custom LLM/i.test(aiText), 'AI provider labelled');
+  const builtinAI = /SealCraft built-in/i.test(aiText);
+  await page.waitForFunction(() => /bank manager/i.test(document.getElementById('t-role')?.value || ''), null, { timeout: 8000 });
+  const aiRole = await page.inputValue('#t-role');
+  if (builtinAI) assert.equal(aiRole, 'BANK MANAGER');
   assert.equal(await activeTpl(), 'aurora-crimson');
   assert.equal(await activeEng(), 'flip-coin');
   const storedFeat = await page.evaluate(() => JSON.parse(localStorage.getItem('sealcraft.studio.v1')).cfg.animation.features);
   assert.equal(storedFeat.snow, true, 'AI prompt keeps snow on in the saved config');
   assert.equal(storedFeat.starFlakes, true, 'AI prompt keeps star flakes on in the saved config');
-  assert.equal(await page.inputValue('#t-greeting1'), 'Warm Wishes for a Joyful Christmas');
-  assert.equal(await page.inputValue('#t-greeting2'), '& a Prosperous New Year');
+  const g1 = await page.inputValue('#t-greeting1');
+  const g2 = await page.inputValue('#t-greeting2');
+  if (builtinAI) {
+    assert.equal(g1, 'Warm Wishes for a Joyful Christmas');
+    assert.equal(g2, '& a Prosperous New Year');
+  } else {
+    assert.ok(g1.length >= 8, 'remote AI filled a greeting');
+    assert.ok(g2.startsWith('&'), 'greeting line 2 continues with &');
+  }
   assert.equal(await page.inputValue('#t-name'), 'Chanda Mwale', 'name preserved (not clobbered by role text)');
   assert.equal(await page.inputValue('#a-duration'), '13');
   await waitIconsLoaded();
   await shot('05-ai-design', { fullPage: true });
-  pass('AI design: festive prompt → crimson + flip-coin + snow + greeting copy, name kept');
+  pass('AI design: festive prompt → crimson + flip-coin + snow + greeting copy, name kept', `${builtinAI ? 'built-in' : 'remote gateway'} · role "${aiRole}"`);
 
   // 9 ── AI copywriter
   await page.selectOption('#copy-kind', 'greeting');

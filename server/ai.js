@@ -247,6 +247,109 @@ function applyPatch(cfg, patch) {
   return mergeConfig(cfg, patch);
 }
 
+// A remote patch only overrides the built-in floor where it actually changes the
+// current value; echoing the existing value back means "I did not touch this".
+function normVal(v) {
+  if (Array.isArray(v)) return v.map((x) => String(x).trim().toLowerCase()).join('|');
+  return String(v == null ? '' : v).trim().toLowerCase();
+}
+
+function changedFrom(v, cur) {
+  return normVal(v) !== normVal(cur);
+}
+
+export function mergeRemoteOverFloor(cfg, floor, remote) {
+  const out = { ...floor };
+  const curT = cfg.text;
+  const curA = cfg.animation;
+  const fb = floor.animation || {};
+  const rb = remote.animation || {};
+
+  if (remote.template && (changedFrom(remote.template, cfg.template) || !floor.template)) out.template = remote.template;
+  if (remote.message && (changedFrom(remote.message, cfg.message) || !floor.message)) out.message = remote.message;
+
+  const text = { ...(floor.text || {}) };
+  if (remote.text) {
+    for (const [k, v] of Object.entries(remote.text)) {
+      if (k in text && !changedFrom(v, curT[k])) continue;
+      if (!changedFrom(v, curT[k])) continue;
+      text[k] = v;
+    }
+  }
+  if (Object.keys(text).length) out.text = text;
+  if (remote.social) out.social = { ...(floor.social || {}), ...remote.social };
+  if (floor.brand || remote.brand) out.brand = { ...(floor.brand || {}), ...(remote.brand || {}) };
+
+  const anim = { ...fb };
+  const finalType = rb.type && (changedFrom(rb.type, curA.type) || !fb.type) ? rb.type : fb.type || curA.type;
+  anim.type = finalType;
+  const remoteTypeChanged = !!rb.type && changedFrom(rb.type, curA.type);
+
+  let floorFeat;
+  if (finalType === fb.type && fb.features) floorFeat = fb.features;
+  else {
+    floorFeat = {};
+    for (const id of FEATURE_IDS) floorFeat[id] = getAnimation(finalType).features.includes(id);
+    if (fb.features) {
+      if (fb.features.snow) floorFeat.snow = true;
+      if (fb.features.starFlakes) floorFeat.starFlakes = true;
+    }
+  }
+  const curFeat = curA.features || {};
+  const feat = { ...floorFeat };
+  if (rb.features) {
+    for (const id of FEATURE_IDS) {
+      if (typeof rb.features[id] !== 'boolean') continue;
+      if (floorFeat[id] === true && (id === 'snow' || id === 'starFlakes')) continue;
+      if (rb.features[id] === floorFeat[id]) continue;
+      if (rb.features[id] === !!curFeat[id] && !remoteTypeChanged) continue;
+      feat[id] = rb.features[id];
+    }
+  }
+  anim.features = feat;
+
+  for (const k of ['monogram', 'ringText', 'accent']) {
+    if (typeof rb[k] !== 'string') continue;
+    if (fb[k] === undefined || changedFrom(rb[k], curA[k])) anim[k] = rb[k];
+  }
+  if (rb.phrases !== undefined && (fb.phrases === undefined || changedFrom(rb.phrases, curA.phrases))) anim.phrases = rb.phrases;
+  if (rb.duration !== undefined && Number.isFinite(Number(rb.duration)) && (fb.duration === undefined || Number(rb.duration) !== Number(curA.duration))) anim.duration = rb.duration;
+
+  out.animation = anim;
+  return out;
+}
+
+// Deterministic, truthful summary of whatever patch ends up being applied.
+function explainPatch(cfg, prompt, patch) {
+  const p = String(prompt || '');
+  const festive = isFestive(p);
+  const animId = patch.animation && patch.animation.type ? patch.animation.type : cfg.animation.type;
+  const anim = getAnimation(animId);
+  const tpl = getTemplate(patch.template || cfg.template);
+  const bits = [];
+  if ((patch.template || cfg.template) !== cfg.template) bits.push(`the ${tpl.name} template`);
+  if (patch.animation && patch.animation.type && patch.animation.type !== cfg.animation.type) {
+    const dur = patch.animation.duration !== undefined ? patch.animation.duration : cfg.animation.duration;
+    bits.push(`the ${anim.name} animation (${dur}s loop)`);
+  }
+  const pt = patch.text || {};
+  if (pt.name && pt.name !== cfg.text.name) bits.push(`your name “${pt.name}”`);
+  if (pt.role && pt.role !== cfg.text.role) bits.push(`role “${shorten(pt.role, 40)}”`);
+  const message = patch.message || cfg.message;
+  if (message === 'greeting' && pt.greeting1) bits.push(festive ? 'festive greeting copy' : 'greeting copy');
+  else if ((pt.tagline1 && pt.tagline1 !== cfg.text.tagline1) || (pt.tagline2 && pt.tagline2 !== cfg.text.tagline2)) bits.push('new tagline copy');
+  const accent = patch.animation && patch.animation.accent ? patch.animation.accent : '';
+  if (accent) bits.push(`accent ${accent}`);
+  const ex = (patch.animation && patch.animation.features) || cfg.animation.features;
+  const on = FEATURE_IDS.filter((id) => ex[id] && anim.features.includes(id));
+  const snow = ex.snow || ex.starFlakes ? ' with snow' + (ex.starFlakes ? ' and star-flakes' : '') : '';
+  let explanation;
+  if (bits.length) explanation = `I set up ${bits.join(', ')}. Active effects: ${on.join(', ') || 'none'}${snow}.`;
+  else explanation = `Kept your current template but tuned the ${anim.name} animation${snow} (${on.join(', ') || 'minimal effects'}).`;
+  if (/\b(pro|business|corporate|company|professional)\b/i.test(p) && !bits.length) explanation += ' Copy stays professional and concise.';
+  return explanation.slice(0, 600);
+}
+
 // ---------------------------------------------------------------------------
 // Public: design
 // ---------------------------------------------------------------------------
@@ -267,10 +370,15 @@ export async function design(cfgInput, promptInput) {
   if (remote) {
     const parsed = extractJson(remote.text);
     if (parsed && parsed.patch && typeof parsed.patch === 'object') {
-      const patch = cleanPatch(parsed.patch, cfg);
-      if (Object.keys(patch).length) {
+      const remotePatch = cleanPatch(parsed.patch, cfg);
+      if (Object.keys(remotePatch).length) {
+        // The built-in heuristic is the quality floor: remote LLMs refine what they
+        // actually change, but never blank out details the prompt clearly asked for
+        // (role, greeting mode, snow, duration…) by echoing the old value back.
+        const floor = builtinDesign(cfg, prompt);
+        const patch = mergeRemoteOverFloor(cfg, floor.patch, remotePatch);
         const merged = applyPatch(cfg, patch);
-        const explanation = String(parsed.explanation || '').replace(/\s+/g, ' ').trim().slice(0, 600) || 'Design updated from your request.';
+        const explanation = explainPatch(cfg, prompt, patch);
         return { config: merged, patch, explanation, provider: PROVIDER_LABELS[remote.provider], model: remote.model };
       }
     }
@@ -304,8 +412,8 @@ export async function copy(cfgInput, opts = {}) {
     const parsed = extractJson(remote.text);
     const list = parsed && Array.isArray(parsed.options) ? parsed.options : [];
     for (const o of list) {
-      const line1 = cleanLine(o && o.line1, maxLen);
-      const line2 = cleanLine(o && o.line2, maxLen);
+      const line1 = polishCopy(cleanLine(o && o.line1, maxLen));
+      const line2 = polishCopy(cleanLine(o && o.line2, maxLen));
       if (line1 && !options.some((x) => x.line1.toLowerCase() === line1.toLowerCase())) options.push({ line1, line2 });
       if (options.length >= 4) break;
     }
@@ -325,6 +433,28 @@ function cleanLine(v, max) {
   s = s.replace(/^["'\u201c\u201d\u2018\u2019]+|["'\u201c\u201d\u2018\u2019]+$/g, '').trim();
   if (s.length > max) s = s.slice(0, max).trim();
   return s;
+}
+
+const SMALL_WORDS = new Set(['a', 'an', 'the', 'and', 'or', 'for', 'of', 'to', 'in', 'on', 'at', 'with', 'from', 'your', 'our', 'this', 'that']);
+
+// Free gateways drift on style: stale years and all-lowercase lines. Bring copy
+// back in line with the rest of the app (current year, title case).
+function polishCopy(s) {
+  if (!s) return s;
+  const year = String(new Date().getFullYear());
+  let out = s.replace(/\b(19|20)\d{2}\b/g, (y) => (Number(y) < Number(year) ? year : y));
+  const letters = out.replace(/[^A-Za-z]/g, '');
+  const uppers = (letters.match(/[A-Z]/g) || []).length;
+  if (!letters || uppers > 1) return out;
+  out = out
+    .split(' ')
+    .map((w, i) => {
+      const bare = w.replace(/^[^A-Za-z]+/, '').toLowerCase();
+      if (i > 0 && SMALL_WORDS.has(bare)) return w.toLowerCase();
+      return w.replace(/[A-Za-z]+/g, (m) => m[0].toUpperCase() + m.slice(1));
+    })
+    .join(' ');
+  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -775,22 +905,7 @@ export function builtinDesign(cfg, prompt) {
   if (accent || /\b(?:no|without|remove|default)\s+(?:accent|colou?r|tint)\b/i.test(p)) patch.animation.accent = accent;
 
   // ---- explanation ----
-  const bits = [];
-  if (templateId !== cfg.template) bits.push(`the ${tpl.name} template`);
-  if (animId !== cfg.animation.type) bits.push(`the ${anim.name} animation (${patch.animation.duration}s loop)`);
-  if (details.name) bits.push(`your name “${name}”`);
-  if (roleParts.length) bits.push(`role “${shorten(roleParts.join(' · '), 40)}”`);
-  if (patch.text.greeting1 && message === 'greeting') bits.push(festive ? 'festive greeting copy' : 'greeting copy');
-  else if (patch.text.tagline1) bits.push('new tagline copy');
-  if (patch.animation.accent) bits.push(`accent ${patch.animation.accent}`);
-  const ex = patch.animation.features;
-  const on = FEATURE_IDS.filter((id) => ex[id] && anim.features.includes(id));
-  const snow = ex.snow || ex.starFlakes ? ' with snow' + (ex.starFlakes ? ' and star-flakes' : '') : '';
-  let explanation;
-  if (bits.length) explanation = `I set up ${bits.join(', ')}. Active effects: ${on.join(', ') || 'none'}${snow}.`;
-  else explanation = `Kept your current template but tuned the ${anim.name} animation${snow} (${on.join(', ') || 'minimal effects'}).`;
-  if (/\b(pro|business|corporate|company|professional)\b/i.test(p) && !bits.length) explanation += ' Copy stays professional and concise.';
-  return { patch, explanation: explanation.slice(0, 600) };
+  return { patch, explanation: explainPatch(cfg, p, patch) };
 }
 
 export function builtinCopyOptions(cfg, { kind = 'tagline', tone = 'professional', prompt = '' } = {}) {
