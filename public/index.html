@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="SealCraft Studio — design animated hybrid email signatures: an animated GIF seal panel plus an Outlook-safe live HTML card.">
+<meta name="color-scheme" content="dark">
+<title>SealCraft Studio — AI animated email signature designer</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='19' fill='%23e3b555'/%3E%3Ccircle cx='20' cy='20' r='15.5' fill='%230b2a5c'/%3E%3Ctext x='20' y='27' text-anchor='middle' font-family='Georgia,serif' font-size='21' fill='%23f6d88e'%3ES%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand" title="SealCraft Studio">
+    <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true">
+      <defs>
+        <linearGradient id="bm-rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3cf"/><stop offset=".5" stop-color="#e3b555"/><stop offset="1" stop-color="#a5762a"/></linearGradient>
+        <radialGradient id="bm-face" cx=".35" cy=".25" r=".95"><stop offset="0" stop-color="#2273cc"/><stop offset="1" stop-color="#071f4e"/></radialGradient>
+      </defs>
+      <circle cx="20" cy="20" r="19" fill="url(#bm-rim)"/>
+      <circle cx="20" cy="20" r="15.6" fill="url(#bm-face)"/>
+      <text x="20" y="26.4" text-anchor="middle" font-family="'DM Serif Display',Georgia,serif" font-size="20" fill="#f6d88e">S</text>
+    </svg>
+    <span class="brand-text"><strong>SealCraft</strong><em>Studio</em></span>
+  </div>
+  <nav class="top-actions" aria-label="Design actions">
+    <button type="button" id="btn-example-atcose" class="btn ghost" title="Load the approved Atcose Mwiinga / ZRA signature">Atcose example</button>
+    <button type="button" id="btn-example-festive" class="btn ghost" title="Load the festive crimson &amp; snow variant">Festive example</button>
+    <button type="button" id="btn-new" class="btn ghost" title="Start a blank signature with the current template">New</button>
+    <button type="button" id="btn-import" class="btn ghost" title="Import a signature.json design">Import JSON</button>
+    <button type="button" id="btn-export-json" class="btn ghost" title="Download the current design as signature.json">Save JSON</button>
+    <button type="button" id="btn-share" class="btn ghost" title="Copy a shareable link that re-opens this design">Share link</button>
+    <input type="file" id="file-import" accept=".json,application/json" hidden>
+  </nav>
+  <div class="top-right">
+    <span id="ai-chip" class="chip" title="Checking AI providers…"><span class="dot"></span><span id="ai-chip-text">AI: checking…</span></span>
+    <button type="button" id="btn-render" class="btn primary" title="Render the animated GIF seal + static PNGs on the server">Render</button>
+    <button type="button" id="btn-download" class="btn gold" disabled title="Render the signature first">Download ZIP</button>
+  </div>
+</header>
+
+<main class="workspace">
+  <aside class="sidebar" id="sidebar" aria-label="Design controls">
+
+    <details class="sec" open id="sec-ai">
+      <summary><span class="sec-ico">&#10022;</span> AI Assistant</summary>
+      <div class="sec-body">
+        <label class="field"><span>Describe your signature</span>
+          <textarea id="ai-prompt" rows="3" maxlength="1500" placeholder="e.g. Festive crimson &amp; gold signature for a bank manager, flip-coin seal with snow and a warm Christmas greeting"></textarea>
+        </label>
+        <div class="row">
+          <button type="button" id="btn-ai-design" class="btn primary wide">&#10022; Design with AI</button>
+        </div>
+        <div id="ai-design-out" class="ai-out" hidden></div>
+
+        <div class="subhead">Copywriter <span class="hint">taglines &amp; seasonal greetings</span></div>
+        <div class="row2">
+          <label class="field"><span>Type</span>
+            <select id="copy-kind"><option value="tagline">Tagline (2 lines)</option><option value="greeting">Greeting (2 lines)</option></select>
+          </label>
+          <label class="field"><span>Tone</span>
+            <select id="copy-tone">
+              <option value="professional">Professional</option>
+              <option value="warm">Warm</option>
+              <option value="festive">Festive</option>
+              <option value="bold">Bold</option>
+              <option value="minimal">Minimal</option>
+              <option value="friendly">Friendly</option>
+            </select>
+          </label>
+        </div>
+        <div class="row2 copy-row">
+          <input id="copy-prompt" type="text" maxlength="400" placeholder="Optional direction (e.g. mention trust)" autocomplete="off">
+          <button type="button" id="btn-ai-copy" class="btn">Write copy</button>
+        </div>
+        <div id="copy-out" class="copy-out" hidden></div>
+      </div>
+    </details>
+
+    <details class="sec" open id="sec-template">
+      <summary>Template <span id="tpl-current" class="sec-tag">Aurora Seal</span></summary>
+      <div class="sec-body">
+        <div id="tpl-grid" class="tpl-grid" role="listbox" aria-label="Signature templates"></div>
+        <p class="fine">Choosing a template applies its colours, layout and default animation engine.</p>
+      </div>
+    </details>
+
+    <details class="sec" open id="sec-content">
+      <summary>Content <span id="content-tag" class="sec-tag">Tagline</span></summary>
+      <div class="sec-body">
+        <div class="row2 narrow-right">
+          <label class="field"><span>Full name</span><input id="t-name" maxlength="34" autocomplete="off" spellcheck="false"></label>
+          <label class="field"><span>Badge</span><input id="t-badge" maxlength="10" placeholder="e.g. E.O" autocomplete="off"></label>
+        </div>
+        <label class="field"><span>Role / department</span><input id="t-role" maxlength="40" autocomplete="off"></label>
+        <div class="field"><span>Message style</span>
+          <div class="seg small" id="msg-mode" role="tablist" aria-label="Message style">
+            <button type="button" class="seg-btn active" data-mode="tagline">Tagline</button>
+            <button type="button" class="seg-btn" data-mode="greeting">Seasonal greeting</button>
+          </div>
+        </div>
+        <div id="grp-tagline">
+          <div class="row2">
+            <label class="field"><span>Tagline line 1</span><input id="t-tagline1" maxlength="44" autocomplete="off"></label>
+            <label class="field"><span>Tagline line 2</span><input id="t-tagline2" maxlength="44" autocomplete="off"></label>
+          </div>
+        </div>
+        <div id="grp-greeting" hidden>
+          <div class="row2">
+            <label class="field"><span>Greeting line 1</span><input id="t-greeting1" maxlength="48" autocomplete="off"></label>
+            <label class="field"><span>Greeting line 2</span><input id="t-greeting2" maxlength="48" autocomplete="off"></label>
+          </div>
+        </div>
+        <div class="row2">
+          <label class="field"><span>Mobile 1</span><input id="t-mobile1" maxlength="22" autocomplete="off"></label>
+          <label class="field"><span>Mobile 2 <small>optional</small></span><input id="t-mobile2" maxlength="22" placeholder="optional" autocomplete="off"></label>
+        </div>
+        <div class="row2">
+          <label class="field"><span>Email</span><input id="t-email" maxlength="34" inputmode="email" autocomplete="off" spellcheck="false"></label>
+          <label class="field"><span>Website <small>as displayed</small></span><input id="t-website" maxlength="34" autocomplete="off" spellcheck="false"></label>
+        </div>
+        <div class="row2">
+          <label class="field"><span>Station / office line 1</span><input id="t-station1" maxlength="32" autocomplete="off"></label>
+          <label class="field"><span>Station / office line 2</span><input id="t-station2" maxlength="32" autocomplete="off"></label>
+        </div>
+        <label class="field"><span>Social row label</span><input id="t-socialLabel" maxlength="14" autocomplete="off"></label>
+      </div>
+    </details>
+
+    <details class="sec" open id="sec-animation">
+      <summary>Animation <span id="anim-tag" class="sec-tag">Seal Swirl</span></summary>
+      <div class="sec-body">
+        <div id="eng-grid" class="eng-grid" role="listbox" aria-label="Animation engines"></div>
+        <label class="field"><span>Ring text <small>engraved around the seal</small></span><input id="a-ringText" maxlength="96" autocomplete="off"></label>
+        <label class="field"><span>Phrases <small>one per line — cycled by Kinetic Type &amp; wipe captions</small></span><textarea id="a-phrases" rows="3" maxlength="140" autocomplete="off"></textarea></label>
+        <div class="row2">
+          <label class="field"><span>Monogram <small>initials inside the seal</small></span><input id="a-monogram" maxlength="4" placeholder="AM" autocomplete="off"></label>
+          <label class="field"><span>Loop length <output id="a-duration-val" for="a-duration">10s</output></span>
+            <input id="a-duration" type="range" min="6" max="14" step="1" value="10">
+          </label>
+        </div>
+        <div class="field"><span>Portrait / photo <small>revealed inside the seal by the animation</small></span>
+          <div class="upload-row">
+            <img id="a-portrait-thumb" class="thumb round" alt="Portrait preview" hidden>
+            <div class="upload-btns">
+              <button type="button" id="btn-portrait" class="btn">Upload portrait</button>
+              <button type="button" id="btn-portrait-clear" class="btn ghost" hidden>Remove</button>
+            </div>
+            <input type="file" id="file-portrait" accept="image/png,image/jpeg,image/webp" hidden>
+          </div>
+        </div>
+        <div class="field"><span>Accent colour override <small>tints the glow &amp; rim</small></span>
+          <div class="accent-row">
+            <input type="color" id="a-accent-pick" value="#35b7e9" aria-label="Accent colour">
+            <code id="a-accent-val">Template default</code>
+            <button type="button" id="btn-accent-clear" class="btn ghost small">Template colours</button>
+          </div>
+        </div>
+        <div class="field"><span>Animation features <small>toggle layers on / off</small></span>
+          <div id="feat-list" class="feat-list"></div>
+        </div>
+      </div>
+    </details>
+
+    <details class="sec" id="sec-brand">
+      <summary>Brand crest &amp; links</summary>
+      <div class="sec-body">
+        <div class="row2">
+          <label class="field"><span>Crest ring text <small>up to 6 characters</small></span><input id="b-crestRing" maxlength="6" placeholder="ZRA" autocomplete="off"></label>
+          <label class="field"><span>Crest monogram <small>shown if no crest image</small></span><input id="b-crestMonogram" maxlength="4" placeholder="AM" autocomplete="off"></label>
+        </div>
+        <div class="field"><span>Crest / logo image <small>optional — shown inside the crest</small></span>
+          <div class="upload-row">
+            <img id="b-crest-thumb" class="thumb" alt="Crest preview" hidden>
+            <div class="upload-btns">
+              <button type="button" id="btn-crest" class="btn">Upload crest image</button>
+              <button type="button" id="btn-crest-clear" class="btn ghost" hidden>Remove</button>
+            </div>
+            <input type="file" id="file-crest" accept="image/png,image/jpeg,image/webp" hidden>
+          </div>
+        </div>
+        <div class="subhead">Links &amp; socials</div>
+        <div class="soc-list">
+          <div class="soc-row"><label class="chk"><input type="checkbox" id="s-youtube"><span>YouTube</span></label><input id="l-youtube" type="url" placeholder="https://youtube.com/..." maxlength="300" autocomplete="off" spellcheck="false"></div>
+          <div class="soc-row"><label class="chk"><input type="checkbox" id="s-facebook"><span>Facebook</span></label><input id="l-facebook" type="url" placeholder="https://facebook.com/..." maxlength="300" autocomplete="off" spellcheck="false"></div>
+          <div class="soc-row"><label class="chk"><input type="checkbox" id="s-linkedin"><span>LinkedIn</span></label><input id="l-linkedin" type="url" placeholder="https://linkedin.com/..." maxlength="300" autocomplete="off" spellcheck="false"></div>
+          <div class="soc-row"><label class="chk"><input type="checkbox" id="s-x"><span>X</span></label><input id="l-x" type="url" placeholder="https://x.com/..." maxlength="300" autocomplete="off" spellcheck="false"></div>
+        </div>
+        <div class="row2 narrow-right">
+          <label class="field"><span>Website URL</span><input id="l-website" type="url" maxlength="300" placeholder="https://..." autocomplete="off" spellcheck="false"></label>
+          <label class="field"><span>Phone country code</span><input id="l-cc" maxlength="4" inputmode="numeric" placeholder="260" autocomplete="off"></label>
+        </div>
+        <p class="fine">Phone numbers starting with 0 become international links with the country code (e.g. 260 for Zambia).</p>
+      </div>
+    </details>
+
+    <p class="sidebar-foot" id="sidebar-foot">Hybrid animated signature — GIF seal panel + live HTML card.</p>
+  </aside>
+
+  <section class="stage" aria-label="Preview and rendered output">
+    <div class="stage-head">
+      <div class="seg" role="tablist" aria-label="Signature size">
+        <button type="button" class="seg-btn active" data-size="big" role="tab">New Mail <span>1228 &times; 174</span></button>
+        <button type="button" class="seg-btn" data-size="small" role="tab">Reply <span>880 &times; 176</span></button>
+      </div>
+      <div class="stage-meta"><span class="live-dot"></span><span id="stage-note">Live preview</span><span class="zoom-pill" id="stage-zoom">100%</span></div>
+    </div>
+
+    <div class="desk" id="desk">
+      <div class="sig-holder" id="sig-holder">
+        <div class="sig-frame" id="sig-frame">
+          <iframe id="preview" title="Signature live preview"></iframe>
+        </div>
+      </div>
+    </div>
+
+    <div class="render-zone" id="render-zone">
+      <div class="render-head">
+        <h2>Rendered output</h2>
+        <span id="render-state" class="state-pill" data-state="idle">Not rendered yet</span>
+      </div>
+      <div class="progress" id="progress" hidden>
+        <div class="progress-bar"><i id="progress-fill"></i></div>
+        <span id="progress-label">Queued…</span>
+      </div>
+      <div class="render-empty" id="render-empty">
+        <p>Press <strong>Render</strong> to generate the animated HD GIF seal, lite GIF, 2&times; still and static PNG for both <strong>New Mail</strong> and <strong>Reply</strong> — then <strong>Download ZIP</strong> for the complete Outlook / hosted / email-assets package.</p>
+      </div>
+      <div class="render-error" id="render-error" hidden></div>
+      <div class="render-result" id="render-result" hidden></div>
+    </div>
+  </section>
+</main>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

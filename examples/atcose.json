@@ -1,0 +1,69 @@
+{
+  "template": "aurora-seal",
+  "message": "tagline",
+  "text": {
+    "name": "ATCOSE MWIINGA",
+    "badge": "E.O",
+    "role": "DEBT MANAGEMENT UNIT",
+    "tagline1": "Your Tax Matters",
+    "tagline2": "for National Development",
+    "greeting1": "Warm Wishes for a Joyful Christmas",
+    "greeting2": "& a Prosperous New Year",
+    "socialLabel": "FOLLOW ZRA",
+    "mobile1": "097 5235331",
+    "mobile2": "076 8150971",
+    "email": "MWIINGAA@zra.org.zm",
+    "website": "www.zra.org.zm",
+    "station1": "Kazungula Border Post",
+    "station2": "Zambia Revenue Authority"
+  },
+  "links": {
+    "website": "https://www.zra.org.zm/",
+    "youtube": "https://www.youtube.com/channel/UCl33kV0hh-0mrNSl4aPJM_A",
+    "facebook": "https://www.facebook.com/ZambiaRevenueAuthority/",
+    "linkedin": "https://www.linkedin.com/company/zambia-revenue-authority-zra",
+    "x": "https://x.com/zambiarev"
+  },
+  "social": {
+    "youtube": true,
+    "facebook": true,
+    "linkedin": true,
+    "x": true
+  },
+  "brand": {
+    "crestImage": null,
+    "crestMonogram": "AM",
+    "crestRing": "ZRA"
+  },
+  "animation": {
+    "type": "seal-swirl",
+    "monogram": "AM",
+    "portrait": null,
+    "ringText": "ZAMBIA REVENUE AUTHORITY · DEBT MANAGEMENT UNIT · KAZUNGULA BORDER POST ·",
+    "phrases": [
+      "AM",
+      "ATCOSE",
+      "DEBT MANAGEMENT"
+    ],
+    "duration": 10,
+    "accent": "",
+    "features": {
+      "ringText": true,
+      "rim": true,
+      "aurora": true,
+      "ribbons": true,
+      "dust": true,
+      "glint": true,
+      "snow": false,
+      "starFlakes": false,
+      "orbitDots": false,
+      "sparkle": false,
+      "pulse": false,
+      "orbiters": false,
+      "grid": false,
+      "sweep": false,
+      "bars": false,
+      "particles": false
+    }
+  }
+}
