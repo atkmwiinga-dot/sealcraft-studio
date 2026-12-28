@@ -4,6 +4,11 @@
 
 Every design edits **content** (name, badge, role, tagline/greeting, phones, email, website, station, socials, crest text) and **animation** (engine, ring text, phrases, monogram, loop length 6–14 s, accent colour, portrait, per-engine feature toggles) without touching code.
 
+**Live app:** https://sealcraft-studio-production.up.railway.app · **Source:** https://github.com/atkmwiinga-dot/sealcraft-studio
+
+![SealCraft Studio editor — templates, live engines and live preview](docs/screenshot-editor.jpg)
+![SealCraft Studio rendered output — HD animated seals, 2× static cards and the downloadable ZIP package](docs/screenshot-rendered.jpg)
+
 ## Features
 
 | Area | What you get |
